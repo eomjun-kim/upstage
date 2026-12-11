@@ -27,8 +27,26 @@ Solar Mini 4 를 사용하여 의도를 파악하여 알려줌.
 
 [사용자 화면]
        1. 질문 입력
+       예,
+"내 주민번호는 900101-1234567이고 이름은 홍길동인데, 연말정산 부양가족 공제 한도가 얼마야? 내 작년 소득도 조회해줘."
        2. 개인정보 마스킹 : 반드시
+              - 세션 토큰은 마스킹 대상 제외, 별도 Context 객체로 분리 전달
+       예,
+{
+  "masked_query": "내 주민번호는 [SSN_1]이고 이름은 [NAME_1]인데, 연말정산 부양가족 공제 한도가 얼마야? 내 작년 소득도 조회해줘.",
+  "pii_map": {
+    "[SSN_1]": "900101-1234567",
+    "[NAME_1]": "홍길동"
+  },
+  "auth_token": "Bearer eyJhbGciOiJIUzI1NiIsInR...",
+  "menu_id": "TAX_2026_01",
+  "mode": "accuracy"
+}
+
 [백엔드 오케스트레이터 (LangGraph등 또는 코드)]
+       2.5. 실행 컨텍스트(RunnableConfig / State) 초기화
+       2.9. 메뉴 라우팅용 경량 Vector 검색
+             - pgvector 기반 경량 벡터 인덱스는 원본 데이터와 분리되어 있으므로, 메뉴 변경 시 원본 DB 이벤트를 감지하여 임베딩을 재생성하고 벡터 테이블에 Upsert 또는 Soft Delete 처리하는 비동기 파이프라인으로 동기화해야 함.
        3. 1차 LLM 호출: Solar Mini 4 
              -> 의도 파악 & 다중 Tool Calling 결정
              -> 검색어 최적화(Query Rewriting) : 각 RAG 의 특성에 맞게 질문 변환
@@ -89,8 +107,10 @@ B. 1차 LLM 시스템 프롬프트 예시 (전체 제어)
                   -> Re-ranking(Top-N)
              [병렬 3] 실시간 API 호출 파이프라인
                   -> 개인정보 마스킹 : 복원
+                  -> 세션 토큰 주입
+                  -> target_menu_id (BTN_GET_LAST_INCOME_02) 에 의한 메뉴 ID 주입
                   -> API Request 발송
-                  -> 타임아웃 및 재시도 횟수 설정
+                  -> 타임아웃 및 재시도 횟수 설정(401, 403 제외)
                   -> Parsing
                   -> 개인정보 마스킹 : 반드시
              [결과 통합 및 분기]
